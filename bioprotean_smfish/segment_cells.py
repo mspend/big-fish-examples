@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from tifffile import imread, imwrite
 from cellpose import models, io
+from tifffile import TiffWriter
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -43,10 +44,48 @@ def main(root_path: Path):
 
     print(f"Image shape: {img.shape}")
 
+  # Obtain camera metadata
+    metadata_path = root_path / "scan_metadata.csv"
+    metadata = pd.read_csv(metadata_path, index_col=0)
+    yx_voxel_um = metadata['yx_voxel_um'][0] 
+
+
     if img.ndim > 2:
         # create max projection
-        img = np.max(np.squeeze(img), axis=0)
+        max_projection = np.max(np.squeeze(img), axis=0)
         print(img.shape)
+
+        filename = "fused_max_projected_fiducial.ome.tiff"
+
+        filename_path = (
+            output_path
+            / Path(filename)
+        )
+        with TiffWriter(filename_path, bigtiff=True) as tif:
+            metadata = {
+                "axes": "YX",
+                "SignificantBits": 16,
+                "PhysicalSizeX": float(yx_voxel_um),
+                "PhysicalSizeXUnit": "µm",
+                "PhysicalSizeY": float(yx_voxel_um),
+                "PhysicalSizeYUnit": "µm",
+            }
+            options = {
+                "compression": "zlib",
+                "compressionargs": {"level": 8},
+                "predictor": True,
+                "photometric": "minisblack",
+                "resolutionunit": "CENTIMETER",
+            }
+            tif.write(
+                max_projection,
+                resolution=(
+                    1e4 / float(yx_voxel_um),
+                    1e4 / float(yx_voxel_um),
+                ),
+                **options,
+                metadata=metadata,
+            )    
 
     # test bright, dim, dense, and sparse regions
 
